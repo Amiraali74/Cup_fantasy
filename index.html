@@ -35,7 +35,12 @@ button.w{width:100%}button:disabled{opacity:.5;cursor:default}
 .side.mineside{border-color:var(--s)}.side.win{border-color:var(--ok)}
 .tn{font-weight:800;overflow-wrap:anywhere}
 .big{font-size:36px;font-weight:900;color:var(--s);line-height:1.2}
-.pl-row{border-top:1px solid var(--bd);padding:7px 0 2px;font-size:13px}
+.pl-row{border-top:1px solid var(--bd);padding:9px 0 6px;font-size:13px;text-align:center}
+.pn{font-weight:800;font-size:13px;line-height:1.5}
+.pv{font-size:21px;font-weight:900;color:var(--s);line-height:1.25}
+.pf{font-size:11px;color:var(--mu)}
+.pl-row .err{font-size:12px}
+.pl-row button{width:100%;padding:6px;font-size:12px;margin-top:6px}
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:4px 0}
 .nums div{background:var(--bg);border-radius:8px;padding:3px}
 .nums small{display:block;color:var(--mu);font-size:10px}.nums b{font-size:17px}
@@ -227,7 +232,7 @@ function status(g){
  if(gwRow(g)?.finalized)return['معتمدة ✅','done'];
  if(!passed(g))return['لسه مبدأتش',''];
  if(event(g)?.finished)return[event(g).data_checked?'انتهت • مستنية الاعتماد':'انتهت • البونص بيتراجع','wait'];
- return['🔴 لايف','live'];
+ return['لايف','live'];
 }
 async function playerPoints(p,g){
  const picks=await fpl(`/entry/${p.fpl_id}/event/${g}/picks/`);
@@ -270,26 +275,41 @@ function teamScore(t,g){
 }
 
 /* ---------- عرض المواجهة ---------- */
+function gwPoints(t,g){
+ if(!gwRow(g)?.finalized)return teamScore(t,g);
+ const m=D.matches.find(x=>x.gw==g&&(x.home_team==t||x.away_team==t));
+ if(!m)return null;
+ return m.home_team==t?m.home_points:m.away_points;
+}
+function gwRank(t,g){
+ const mine=gwPoints(t,g);
+ const vals=D.teams.map(x=>gwPoints(x.id,g)).filter(v=>v!=null).sort((a,b)=>b-a);
+ if(mine==null||vals.length<2)return null;
+ return vals.indexOf(mine)+1;
+}
 function side(t,g,m){
  const done=gwRow(g)?.finalized,open=!passed(g),c=captainOf(t,g),mine=t==D.my;
  const total=done?(t==m.home_team?m.home_points:m.away_points):teamScore(t,g);
+ const rk=gwRank(t,g);
  const rows=members(t).map(p=>{
   const x=D.data[p.id+'_'+g];
   const showCap=(!open||mine||D.admin)&&p.id==c;
   const isC=!open&&p.id==c;
-  return`<div class="pl-row"><div>${E(p.name)} ${showCap?'<span class="c">⭐ كابتن</span>':''}</div>
-  <div class="nums"><div><small>قبل الكابتنة</small><b>${x?x.raw:'–'}</b></div>
-  <div class="${isC?'x2':''}"><small>بعد الكابتنة${isC?' ×2':''}</small><b>${x?x.raw*(isC?2:1):'–'}</b></div></div>
+  return`<div class="pl-row"><div class="pn">${E(p.name)}${showCap?' <span class="c" dir="ltr">⭐x2</span>':''}</div>
+  <div class="pv">${x?(isC?x.raw*2:x.raw):'–'}</div>
+  ${isC&&x?`<div class="pf" dir="ltr">(2×${x.raw})</div>`:''}
   ${x&&x.hits?`<div class="err">هيتس -${x.hits}</div>`:''}
-  ${open?'':`<button class="o" data-a="lineup" data-v="${p.id}" data-g="${g}">التشكيلة</button>`}</div>`;
+  ${open?'':`<button class="o" data-a="lineup" data-v="${p.id}" data-g="${g}">التشكيلة</button>`}
+  </div>`;
  }).join('');
  return`<div class="side ${mine?'mineside':''} ${m.winner_team==t?'win':''}"><div class="tn">${E(team(t)?.name)}${mine?' (تيمك)':''}</div>
- <div class="big">${total??'–'}</div><div class="mu">نقط التيم</div>${rows}${members(t).length<2?'<div class="err">التيم ناقص لاعب</div>':''}</div>`;
+ <div class="big">${total??'–'}</div><div class="mu">الجولة ${g}${done?'':' (لايف)'}</div>
+ ${rk?`<div class="mu">المركز ${rk} في الجولة</div>`:''}${rows}${members(t).length<2?'<div class="err">التيم ناقص لاعب</div>':''}</div>`;
 }
 function matchCard(m){
  const [txt,cls]=status(m.gw),mine=m.home_team==D.my||m.away_team==D.my,done=gwRow(m.gw).finalized;
  const label=m.group_name?'مجموعة '+m.group_name:(m.gw==18?'ماتش '+m.slot:STAGE[m.gw]);
- return`<div class="match ${mine?'mine':''}"><div class="mh"><span class="mu">${label} • GW${m.gw}</span><span class="badge ${cls}">${txt}</span></div>
+ return`<div class="match ${mine?'mine':''}"><div class="mh"><span class="mu">${label} • GW${m.gw}</span><span class="mu">${txt}</span></div>
  <div class="vs">${side(m.home_team,m.gw,m)}${side(m.away_team,m.gw,m)}</div>
  ${done?`<div class="t okm">${m.winner_team?'الفايز: '+E(team(m.winner_team)?.name):'تعادل 🤝'}</div>`:''}
  ${!passed(m.gw)?`<div class="t mu">الديدلاين: ${deadline(m.gw).toLocaleString('ar-EG',{weekday:'long',day:'numeric',month:'long',hour:'numeric',minute:'2-digit'})}</div>`:''}</div>`;
