@@ -232,7 +232,7 @@ function status(g){
 async function playerPoints(p,g){
  const picks=await fpl(`/entry/${p.fpl_id}/event/${g}/picks/`);
  const h=picks.entry_history;
- let raw=h.points;
+ let raw=h.points+(h.event_transfers_cost||0);
  if(!event(g)?.data_checked){
   const live=await fpl(`/event/${g}/live/`),m={};
   live.elements.forEach(x=>m[x.id]=x.stats.total_points);
@@ -410,6 +410,7 @@ async function lineup(pid,g){
 
 /* ---------- أوامر الأدمن والليدر ---------- */
 async function run(p){const r=await p;if(r.error){alert(msgOf(r.error));return false}return true}
+async function upd(q){const r=await q.select();if(r.error){alert(msgOf(r.error));return false}if(!r.data||!r.data.length){alert('مفيش صفوف اتعدلت — صلاحيات قاعدة البيانات منعت الحفظ');return false}return true}
 
 async function finalize(btn){
  const g=curGw();
@@ -435,6 +436,17 @@ async function finalize(btn){
   $('#fz').innerHTML=`<p class="err">${E(m)}</p>`+(match?[match.home_team,match.away_team].map(t=>`<button class="w o" data-a="winner" data-v="${t}" data-m="${match.id}">الفايز: ${E(team(t).name)}</button>`).join(''):'');
  }
 }
+function checkDraw(){
+ const by={A:0,B:0,C:0,D:0};
+ D.matches.forEach(m=>{if(by[m.group_name]!=null)by[m.group_name]++});
+ const played={};D.teams.forEach(t=>{if(t.group_name)played[t.id]=0});
+ D.matches.forEach(m=>{[m.home_team,m.away_team].forEach(id=>{if(played[id]!=null)played[id]++})});
+ const badG=Object.keys(by).filter(k=>by[k]!=6),badT=Object.keys(played).filter(k=>played[k]!=3);
+ const line=Object.keys(by).map(k=>'مجموعة '+k+': '+by[k]+' ماتش').join('\n');
+ alert(badG.length||badT.length
+  ?line+'\n\n\u26a0\ufe0f في مشكلة: '+(badG.length?'مجموعات مش 6 ماتشات ('+badG.join(', ')+') ':'')+(badT.length?'| '+badT.length+' تيم مش 3 ماتشات':'')
+  :line+'\n\nكل تيم عنده 3 ماتشات \u2705');
+}
 function randomDraw(){
  const s=[...document.querySelectorAll('.grp')];
  const bag=s.map((_,i)=>'ABCD'[i%4]);
@@ -446,10 +458,10 @@ async function draw(btn){
  if(pick.length!=16||['A','B','C','D'].some(g=>pick.filter(x=>x.g==g).length!=4))return alert('لازم كل مجموعة فيها 4 تيمات بالظبط');
  if(!confirm('تعتمد المجموعات؟ مش هتقدر تغيرها بعد كده.'))return;
  btn.disabled=true;
- if(!await run(sb.from('teams').update({group_name:null,group_slot:null}).gt('id',0)))return btn.disabled=false;
+ if(!await upd(sb.from('teams').update({group_name:null,group_slot:null}).gt('id',0)))return btn.disabled=false;
  const n={A:0,B:0,C:0,D:0};
- for(const x of pick)if(!await run(sb.from('teams').update({group_name:x.g,group_slot:++n[x.g]}).eq('id',x.id)))return btn.disabled=false;
- if(await run(sb.rpc('generate_group_fixtures')))reload();else btn.disabled=false;
+ for(const x of pick)if(!await upd(sb.from('teams').update({group_name:x.g,group_slot:++n[x.g]}).eq('id',x.id)))return btn.disabled=false;
+ if(await run(sb.rpc('generate_group_fixtures'))){await reload();checkDraw()}else btn.disabled=false;
 }
 
 /* ---------- الأزرار ---------- */
@@ -473,22 +485,22 @@ document.addEventListener('click',async ev=>{
  if(a=='lineup')return lineup(+v,+b.dataset.g);
  if(a=='close')return $('#md').style.display='none';
  if(a=='cap'){
-  if(await run(sb.from('captains').upsert({team_id:D.my,gw:+b.dataset.g,player_id:+$('#cp').value},{onConflict:'team_id,gw'}))){alert('اتحفظ ✅');reload()}
+  if(await upd(sb.from('captains').upsert({team_id:D.my,gw:+b.dataset.g,player_id:+$('#cp').value},{onConflict:'team_id,gw'}))){alert('اتحفظ ✅');reload()}
   return;
  }
  if(a=='finalize')return finalize(b);
- if(a=='winner'){if(await run(sb.from('matches').update({winner_team:+v}).eq('id',+b.dataset.m))){await reload()}return}
+ if(a=='winner'){if(await upd(sb.from('matches').update({winner_team:+v}).eq('id',+b.dataset.m))){await reload()}return}
  if(a=='random')return randomDraw();
  if(a=='draw')return draw(b);
  if(a=='editP'){
   const p=D.players.find(x=>x.id==v);
   const name=prompt('اسم اللاعب',p.name);if(!name?.trim())return;
   const id=Number(prompt('ID الفانتازي',p.fpl_id));if(!Number.isInteger(id)||id<1)return;
-  if(await run(sb.from('players').update({name:name.trim(),fpl_id:id}).eq('id',p.id)))reload();return;
+  if(await upd(sb.from('players').update({name:name.trim(),fpl_id:id}).eq('id',p.id)))reload();return;
  }
  if(a=='renameT'){
   const name=prompt('اسم التيم',team(v).name);if(!name?.trim())return;
-  if(await run(sb.from('teams').update({name:name.trim()}).eq('id',+v)))reload();return;
+  if(await upd(sb.from('teams').update({name:name.trim()}).eq('id',+v)))reload();return;
  }
  if(a=='renameMy'){
   const t=team(D.my);if(!t)return;
@@ -503,11 +515,11 @@ document.addEventListener('click',async ev=>{
   return;
  }
  if(a=='delT'){
-  if(confirm('تحذف تيم '+team(v).name+' بلاعيبته؟')&&await run(sb.from('teams').delete().eq('id',+v)))reload();return;
+  if(confirm('تحذف تيم '+team(v).name+' بلاعيبته؟')&&await upd(sb.from('teams').delete().eq('id',+v)))reload();return;
  }
  if(a=='addEmail'){
   const e=$('#ne').value.trim().toLowerCase();if(!e.includes('@'))return alert('اكتب إيميل صحيح');
-  if(await run(sb.from('allowed_emails').upsert({email:e},{onConflict:'email'}))){$('#ne').value='';alert('اتضاف ✅')}
+  if(await upd(sb.from('allowed_emails').upsert({email:e},{onConflict:'email'}))){$('#ne').value='';alert('اتضاف ✅')}
  }
 });
 
@@ -515,7 +527,7 @@ document.addEventListener('click',async ev=>{
 setInterval(()=>{
  if(!D?.b||document.hidden||busy||V.tab=='admin'||V.tab=='team'||$('#md').style.display=='flex')return;
  if(app.querySelector('.nav')&&status(curGw())[1]=='live')reload();
-},60000);
+},300000);
 
 boot();
 </script>
