@@ -471,6 +471,7 @@ async function predAction(a,v,b){
  if(a=='unpick'){P.draft[id]=null;return redraw()}
  if(a=='savePred'||a=='clearPred'){
   if(a=='clearPred'&&!confirm('تلغي كل توقعاتك في الجولة '+g+'؟'))return;
+  if(a=='savePred'&&!cardsOf(g).some(c=>mineOf(c.id)!=null))return alert('لازم تتوقع كارت واحد على الأقل عشان حاجة تتحفظ');
   const picks={};
   if(a=='savePred')cardsOf(g).forEach(c=>{const m=mineOf(c.id);if(c.answer==null&&m!=null)picks[c.id]=m});
   b.disabled=true;
