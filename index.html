@@ -63,6 +63,17 @@ tr.mine td{font-weight:800}
 .pp{background:var(--bg);font-size:12px;font-weight:700;border-radius:0 0 4px 4px}
 details summary{cursor:pointer;color:var(--s);font-weight:700}
 .line{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--bd);padding:6px 0}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
+.pc{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:8px;min-width:0;text-align:center}
+.pc img{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;display:block}
+.pq{aspect-ratio:3/4;display:flex;align-items:center;justify-content:center;padding:8px;border-radius:10px;border:2px solid var(--p);background:var(--bg);font-weight:800}
+.tags{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:6px}.tags .badge{font-size:11px;padding:2px 7px}
+.yn{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+.yn button{margin:0;background:var(--bg);color:var(--tx);border-color:var(--bd);padding:10px 2px}
+.yn button small{display:block;font-size:11px;font-weight:400}
+.yn button.y{background:var(--ok);color:#06251a}.yn button.n{background:var(--bad);color:#2b070b}
+.adm button{padding:6px 9px;font-size:12px;margin:2px}
+textarea{width:100%;min-height:130px;padding:12px;font-size:16px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx)}
 </style>
 </head>
 <body>
@@ -138,7 +149,7 @@ async function auth(isLogin){
  if(!data.session)return authScreen('اتبعتلك إيميل تأكيد، افتحه وبعدين دوس دخول',true);
  boot();
 }
-const logout=async()=>{await sb.auth.signOut({scope:'local'});cache={};authScreen()};
+const logout=async()=>{P.draft={};P.ans={};P.edit=null;await sb.auth.signOut({scope:'local'});cache={};authScreen()};
 
 /* ---------- تحميل البيانات ---------- */
 async function load(){
@@ -165,7 +176,7 @@ async function boot(){
   uid=session.user.id;email=session.user.email;
   D=await load();
   if(!D.my&&!D.admin)return joinScreen();
-  await refreshPoints();
+  await Promise.all([refreshPoints(),loadPreds()]);
   render();
  }catch(e){
   show(`<div class="card err">حصل خطأ: ${E(msgOf(e))}</div><button class="w" data-a="reload">🔄 إعادة</button><button class="w o" data-a="logout">خروج</button>`);
@@ -325,6 +336,194 @@ function table(g){
  </table><div class="mu">أول اتنين بيتأهلوا. الترتيب بيتحدث بعد اعتماد الجولة.</div></div>`;
 }
 
+/* ---------- التوقعات ---------- */
+const P={gw:null,draft:{},ans:{},edit:null};
+async function loadPreds(){
+ try{
+  const [cards,picks,me]=await Promise.all([
+   sb.from('pred_cards').select('*').order('gw').order('id'),
+   sb.from('predictions').select('*'),
+   sb.rpc('my_player')
+  ]).then(a=>a.map(must));
+  D.cards=cards;D.picks=picks;D.me=me;D.perr='';
+ }catch(e){D.cards=[];D.picks=[];D.me=null;D.perr='التوقعات متحملتش: '+(e.message||e)}
+}
+const pgw=()=>P.gw||GWS.find(g=>!passed(g))||20;
+const cardsOf=g=>D.cards.filter(c=>c.gw==g);
+const saved=id=>D.picks.find(x=>x.card_id==id&&x.player_id==D.me)?.choice;
+const mineOf=id=>id in P.draft?P.draft[id]:saved(id);
+const ansOf=c=>c.id in P.ans?P.ans[c.id]:c.answer;
+const ptsOf=(c,ch)=>ch?c.yes_points:c.no_points;
+function predScore(pid,g){
+ const r={pts:0,ok:0,bad:0};
+ D.picks.filter(x=>x.player_id==pid).forEach(x=>{
+  const c=D.cards.find(k=>k.id==x.card_id);
+  if(!c||c.answer==null||(g&&c.gw!=g))return;
+  if(c.answer===x.choice){r.ok++;r.pts+=ptsOf(c,x.choice)}else r.bad++;
+ });
+ return r;
+}
+/* الجولة ليها فايز لما كل كروتها تتحسم */
+function winners(g){
+ const cs=cardsOf(g);
+ if(!cs.length||cs.some(c=>c.answer==null))return null;
+ const t=D.teams.map(t=>({t,pts:members(t.id).reduce((s,p)=>s+predScore(p.id,g).pts,0)}));
+ const max=Math.max(0,...t.map(x=>x.pts));
+ return max?t.filter(x=>x.pts==max):null;
+}
+function predCard(c,i){
+ const g=c.gw,open=!passed(g),my=mineOf(c.id),a=ansOf(c),can=open&&D.me&&c.answer==null;
+ const changed=c.id in P.draft&&P.draft[c.id]!==saved(c.id);
+ const tag=changed?'مش محفوظ':saved(c.id)!=null?'اتحفظ ✓':'';
+ const btn=(v,n)=>`<button class="${my===v?(v?'y':'n'):''}" data-a="pick" data-v="${c.id}" data-c="${v?1:0}" ${can?'':'disabled'}>${n}<small>+${ptsOf(c,v)} نقطة</small></button>`;
+ const others=!open?D.picks.filter(x=>x.card_id==c.id&&members(D.my).some(p=>p.id==x.player_id)).map(x=>`${E(D.players.find(p=>p.id==x.player_id)?.name)}: ${x.choice?'نعم':'لا'}`).join(' • '):'';
+ return`<div class="pc"><div class="tags"><span class="badge">#${i+1}</span>${c.match_label?`<span class="badge" dir="ltr">${E(c.match_label)}</span>`:''}${c.team_code?`<span class="badge">${E(c.team_code)}</span>`:''}${tag?`<span class="badge ${changed?'wait':'done'}">${tag}</span>`:''}</div>
+ ${c.image?`<img src="${E(c.image)}" alt="${E(c.question)}"><div class="pn">${E(c.question)}</div>`:`<div class="pq">${E(c.question)}</div>`}
+ <div class="yn">${btn(true,'نعم')}${btn(false,'لا')}</div>
+ ${can&&my!=null?`<button class="w o" data-a="unpick" data-v="${c.id}">✖ إلغاء توقعي</button>`:''}
+ ${c.answer!=null?`<div class="okm">الإجابة: ${c.answer?'نعم':'لا'}${saved(c.id)!=null?(saved(c.id)===c.answer?' • كسبت +'+ptsOf(c,c.answer):' • غلط'):''}</div>`:''}
+ ${others?`<div class="mu">${others}</div>`:''}
+ ${D.admin?`<div class="adm">${open?'<div class="mu">الإجابة الصح تتحدد بعد الديدلاين</div>':`<span class="mu">الإجابة الصح:</span><button class="${a===true?'':'o'}" data-a="ans" data-v="${c.id}" data-c="1">نعم</button><button class="${a===false?'':'o'}" data-a="ans" data-v="${c.id}" data-c="0">لا</button><button class="o" data-a="ansClear" data-v="${c.id}">مسح الإجابة</button>`}<button class="o" data-a="editCard" data-v="${c.id}">✏️ تعديل</button><button class="o" data-a="delCard" data-v="${c.id}">🗑️ حذف</button></div>`:''}</div>`;
+}
+function predRanking(){
+ const rows=D.teams.map(t=>{
+  const ms=members(t.id).map(p=>({p,...predScore(p.id)}));
+  const sum=k=>ms.reduce((s,x)=>s+x[k],0);
+  return{t,ms,pts:sum('pts'),ok:sum('ok'),bad:sum('bad'),wins:GWS.filter(g=>winners(g)?.some(w=>w.t.id==t.id)).length};
+ }).sort((a,b)=>b.pts-a.pts||b.wins-a.wins);
+ const last=GWS.slice().reverse().find(g=>winners(g));
+ const w=last&&winners(last);
+ return`<div class="card"><h3>🏆 ترتيب التوقعات</h3><table><tr><th>#</th><th>التيم</th><th>نقاط</th><th>فوز</th></tr>
+ ${rows.map((r,i)=>`<tr class="${r.t.id==D.my?'mine':''}"><td>${i+1}</td><td><b>${E(r.t.name)}</b><div class="mu">${r.ms.map(x=>`${E(x.p.name)}: ${x.pts}`).join(' • ')}</div><div class="mu">✅ ${r.ok} توقع صح • ❌ ${r.bad} توقع غلط</div></td><td><b>${r.pts}</b></td><td>${r.wins}</td></tr>`).join('')}
+ </table><div class="mu">نقط التيم = مجموع نقط العضوين من كل الكروت اللي اتحسمت.</div></div>
+ <div class="card"><h3>🏅 سجل الفوز بالتوقعات</h3><p class="mu">${w?`الفائز في توقعات الجولة ${last}: <b>${w.map(x=>E(x.t.name)).join(' و ')}</b> — ${w[0].pts} نقطة`:'لسه مفيش جولة اتحسمت.'}</p>
+ <table><tr><th>#</th><th>التيم</th><th>جولات فاز فيها</th></tr>${rows.slice().sort((a,b)=>b.wins-a.wins).map((r,i)=>`<tr><td>${i+1}</td><td>${E(r.t.name)}</td><td><b>${r.wins}</b></td></tr>`).join('')}</table>
+ <div class="mu">كل جولة ليها فايز. لو اتعادلوا في النقط، الاتنين بياخدوا الفوز.</div></div>`;
+}
+function cardForm(g){
+ const c=P.edit&&D.cards.find(x=>x.id==P.edit);
+ return`<div class="card" id="cf"><h3>${c?'✏️ تعديل كارت':'➕ إضافة كارت'} • الجولة ${c?c.gw:g}</h3>
+ <input id="cq" placeholder="السؤال" value="${E(c?.question)}">
+ <input id="cy" inputmode="numeric" placeholder="نقط نعم" value="${E(c?.yes_points)}">
+ <input id="cn" inputmode="numeric" placeholder="نقط لا" value="${E(c?.no_points)}">
+ <input id="ct" dir="ltr" placeholder="كود الفريق (اختياري) LIV" value="${E(c?.team_code)}">
+ <input id="cm" dir="ltr" placeholder="الماتش (اختياري) CHE × LIV" value="${E(c?.match_label)}">
+ <p class="mu">صورة الكارت (اختياري)${c?.image?' • سيبها فاضية عشان تفضل القديمة':''}</p><input id="ci" type="file" accept="image/*">
+ <button class="w" data-a="saveCard">حفظ الكارت</button>${c?'<button class="w o" data-a="cancelEdit">إلغاء التعديل</button>':''}</div>`;
+}
+function bulkForm(g){
+ return`<div class="card"><h3>➕ إضافة كروت جولة (للأدمن)</h3><p class="mu">كارت في كل سطر، وافصل بـ | أو ; بالترتيب: السؤال | نقط نعم | نقط لا | كود الفريق (اختياري) | الماتش (اختياري). الصورة تضيفها من "تعديل".</p>
+ <input id="bg" inputmode="numeric" value="${g}" placeholder="رقم الجولة">
+ <textarea id="bt" placeholder="ليفربول يفوز على تشيلسي؟ | 9 | 5 | LIV | CHE × LIV"></textarea>
+ <button class="w" data-a="bulk">حفظ الكروت</button></div>`;
+}
+function predTab(){
+ if(D.perr)return`<div class="card err">${E(D.perr)}</div>`;
+ const g=pgw(),cs=cardsOf(g),open=!passed(g);
+ const count=cs.filter(c=>mineOf(c.id)!=null).length;
+ const dirty=cs.some(c=>c.id in P.ans);
+ return`<div class="card"><h2>🎯 توقعات الجولة ${g}</h2>
+ <div class="chips" style="flex-wrap:wrap">${GWS.map(x=>`<button class="${x==g?'':'o'}" data-a="pgw" data-v="${x}" dir="ltr">GW ${x}</button>`).join('')}</div>
+ <p class="mu">${open?'آخر ميعاد للتعديل: '+deadline(g).toLocaleString('ar-EG'):'التوقعات اتقفلت 🔒'}</p>
+ <p class="mu">اختار <b>5 كروت بس</b> وجاوب بنعم أو لا. لو توقعك طلع صح بتاخد النقط المكتوبة تحت اختيارك. دوسة تانية على نفس الاختيار بتمسحه. مفيش حاجة بتتحفظ غير لما تدوس 💾 حفظ توقعاتي تحت.</p>
+ ${D.me?`<p class="mu">جاوبت ${count} من 5 • نقطك في الجولة: <b>${predScore(D.me,g).pts}</b></p>`:''}
+ ${D.admin?'<button class="w o" data-a="newCard">➕ إضافة كارت لهذه الجولة</button>':''}</div>
+ ${cs.length?`<div class="pg">${cs.map(predCard).join('')}</div>`:'<div class="card t mu">لسه مفيش كروت للجولة دي ⏳</div>'}
+ ${D.admin?`<div class="card"><h3>💾 نتائج الجولة ${g}</h3><p class="mu">${dirty?'في إجابات اتغيرت ومش محفوظة، راجعها وبعدين احفظ.':'حدد الإجابة الصح في الكروت وبعدين احفظ.'}</p><button class="w" data-a="saveAns">💾 حفظ نتائج التوقعات</button><button class="w o" data-a="undoAns">↩️ تراجع عن التغييرات</button></div>`:''}
+ ${predRanking()}
+ ${D.admin?cardForm(g)+bulkForm(g):''}
+ ${D.me&&open?'<button class="w" data-a="savePred">💾 حفظ توقعاتي</button><button class="w o" data-a="clearPred">🗑️ إلغاء جميع توقعاتي</button>':''}`;
+}
+/* تصغير الصورة قبل الحفظ */
+function shrink(file){
+ return new Promise((ok,no)=>{
+  const img=new Image(),u=window.URL.createObjectURL(file);
+  img.onload=()=>{
+   const k=Math.min(1,480/img.width),c=document.createElement('canvas');
+   c.width=img.width*k;c.height=img.height*k;
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+   window.URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.8));
+  };
+  img.onerror=()=>no(new Error('الصورة مش مقروءة'));
+  img.src=u;
+ });
+}
+async function refreshPreds(){const y=scrollY;await loadPreds();render();scrollTo(0,y)}
+const redraw=()=>{
+ /* نحافظ على اللي الأدمن كاتبه في الفورم */
+ const keep=['cq','cy','cn','ct','cm','bg','bt'].map(i=>[i,$('#'+i)?.value]),file=$('#ci'),y=scrollY;
+ render();
+ keep.forEach(([i,v])=>{if(v!=null&&$('#'+i))$('#'+i).value=v});
+ if(file&&$('#ci'))$('#ci').replaceWith(file);
+ scrollTo(0,y);
+};
+async function predAction(a,v,b){
+ const g=pgw(),id=+v,yes=b.dataset.c=='1';
+ if(a=='pgw'){P.gw=+v;P.edit=null;return render()}
+ if(a=='pick'){
+  if(mineOf(id)===yes)P.draft[id]=null;
+  else{
+   if(mineOf(id)==null&&cardsOf(g).filter(c=>mineOf(c.id)!=null).length>=5)return alert('مسموح 5 كروت بس، امسح واحد الأول');
+   P.draft[id]=yes;
+  }
+  return redraw();
+ }
+ if(a=='unpick'){P.draft[id]=null;return redraw()}
+ if(a=='savePred'||a=='clearPred'){
+  if(a=='clearPred'&&!confirm('تلغي كل توقعاتك في الجولة '+g+'؟'))return;
+  const picks={};
+  if(a=='savePred')cardsOf(g).forEach(c=>{const m=mineOf(c.id);if(c.answer==null&&m!=null)picks[c.id]=m});
+  b.disabled=true;
+  const r=await sb.rpc('save_predictions',{g,picks});
+  if(r.error){b.disabled=false;return alert(msgOf(r.error))}
+  cardsOf(g).forEach(c=>delete P.draft[c.id]);
+  alert(a=='savePred'?'اتحفظت ✅':'اتلغت ✅');
+  return refreshPreds();
+ }
+ if(!D.admin)return;
+ if(a=='ans'){P.ans[id]=yes;return redraw()}
+ if(a=='ansClear'){P.ans[id]=null;return redraw()}
+ if(a=='undoAns'){cardsOf(g).forEach(c=>delete P.ans[c.id]);return redraw()}
+ if(a=='saveAns'){
+  const list=cardsOf(g).filter(c=>c.id in P.ans);
+  if(!list.length)return alert('مفيش تغييرات');
+  b.disabled=true;
+  for(const c of list){
+   if(!await upd(sb.from('pred_cards').update({answer:P.ans[c.id]}).eq('id',c.id)))break;
+   delete P.ans[c.id];
+  }
+  return refreshPreds();
+ }
+ if(a=='newCard'){P.edit=null;render();return $('#cf').scrollIntoView()}
+ if(a=='editCard'){P.edit=id;render();return $('#cf').scrollIntoView()}
+ if(a=='cancelEdit'){P.edit=null;return render()}
+ if(a=='delCard'){
+  if(!confirm('تحذف الكارت؟ توقعات اللعيبة عليه هتتمسح.'))return;
+  if(await upd(sb.from('pred_cards').delete().eq('id',id))){if(P.edit==id)P.edit=null;return refreshPreds()}
+  return;
+ }
+ const num=s=>/^\d+$/.test(String(s).trim())?Number(s):null;
+ if(a=='saveCard'){
+  const row={question:$('#cq').value.trim(),yes_points:num($('#cy').value),no_points:num($('#cn').value),team_code:$('#ct').value.trim()||null,match_label:$('#cm').value.trim()||null};
+  if(!row.question||row.yes_points==null||row.no_points==null)return alert('اكتب السؤال ونقط نعم ونقط لا (أرقام إنجليزي)');
+  b.disabled=true;
+  try{if($('#ci').files[0])row.image=await shrink($('#ci').files[0])}catch(e){b.disabled=false;return alert(e.message)}
+  const ok=await upd(P.edit?sb.from('pred_cards').update(row).eq('id',P.edit):sb.from('pred_cards').insert({...row,gw:g}));
+  if(!ok){b.disabled=false;return}
+  P.edit=null;return refreshPreds();
+ }
+ if(a=='bulk'){
+  const gw=num($('#bg').value),lines=$('#bt').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!GWS.includes(gw))return alert('رقم الجولة من 15 لـ 20');
+  const rows=lines.map(l=>{const [q,y,n,t,m]=l.split(/[|;]/).map(x=>x.trim());return{gw,question:q,yes_points:num(y),no_points:num(n),team_code:t||null,match_label:m||null}});
+  const bad=rows.findIndex(r=>!r.question||r.yes_points==null||r.no_points==null);
+  if(!rows.length||bad>=0)return alert(rows.length?'راجع السطر رقم '+(bad+1):'اكتب كارت واحد على الأقل');
+  b.disabled=true;
+  if(!await upd(sb.from('pred_cards').insert(rows))){b.disabled=false;return}
+  P.gw=gw;return refreshPreds();
+ }
+}
+
 /* ---------- الصفحات ---------- */
 function groupsTab(){
  if(!D.matches.length)return'<div class="card t mu">المجموعات لسه متعملتش. هتظهر لما الـ16 تيم يجهزوا ⏳</div>';
@@ -391,13 +590,13 @@ function adminTab(){
 }
 
 function render(){
- const tabs=[['groups','المجموعات'],['qf','دور الـ 8'],['ko','نصف النهائي والنهائي'],['team','تيمي']];
+ const tabs=[['groups','المجموعات'],['qf','دور الـ 8'],['ko','نصف النهائي والنهائي'],['team','تيمي'],['pred','🎯 التوقعات']];
  if(D.admin)tabs.push(['admin','الأدمن']);
  const g=curGw(),[txt,cls]=status(g);
  const body=V.tab=='groups'?groupsTab()
   :V.tab=='qf'?koTab([18],'allQf','رؤية جميع مباريات دور الـ 8')
   :V.tab=='ko'?koTab([19,20],'allKo','رؤية جميع مباريات نصف النهائي والنهائي')
-  :V.tab=='team'?myTeamTab():adminTab();
+  :V.tab=='team'?myTeamTab():V.tab=='pred'?predTab():adminTab();
  show(`<div class="t"><b>الجولة ${g}</b> • ${STAGE[g]} <span class="badge ${cls}">${txt}</span></div>
  <div class="nav">${tabs.map(([k,n])=>`<button class="${V.tab==k?'':'o'}" data-a="tab" data-v="${k}">${n}</button>`).join('')}</div>
  <button class="w" data-a="reload">🔄 تحديث النقط</button>
@@ -504,6 +703,7 @@ document.addEventListener('click',async ev=>{
  if(a=='tab'){V.tab=v;return render()}
  if(a=='gw'){V.gw=+v;return render()}
  if(a=='allGroups'||a=='allQf'||a=='allKo'){V[a]=!V[a];return render()}
+ if(['pgw','pick','unpick','savePred','clearPred','ans','ansClear','undoAns','saveAns','newCard','editCard','cancelEdit','delCard','saveCard','bulk'].includes(a))return predAction(a,v,b);
  if(a=='lineup')return lineup(+v,+b.dataset.g);
  if(a=='close')return $('#md').style.display='none';
  if(a=='cap'){
@@ -547,7 +747,7 @@ document.addEventListener('click',async ev=>{
 
 /* تحديث تلقائي كل دقيقة والجولة لايف */
 setInterval(()=>{
- if(!D?.b||document.hidden||busy||V.tab=='admin'||V.tab=='team'||$('#md').style.display=='flex')return;
+ if(!D?.b||document.hidden||busy||V.tab=='admin'||V.tab=='team'||V.tab=='pred'||$('#md').style.display=='flex')return;
  if(app.querySelector('.nav')&&status(curGw())[1]=='live')reload();
 },300000);
 
