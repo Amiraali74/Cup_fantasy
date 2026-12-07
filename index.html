@@ -378,12 +378,12 @@ function predCard(c,i){
  const btn=(v,n)=>`<button class="${my===v?(v?'y':'n'):''}" data-a="pick" data-v="${c.id}" data-c="${v?1:0}" ${can?'':'disabled'}>${n}<small>+${ptsOf(c,v)} نقطة</small></button>`;
  const others=!open?D.picks.filter(x=>x.card_id==c.id&&members(D.my).some(p=>p.id==x.player_id)).map(x=>`${E(D.players.find(p=>p.id==x.player_id)?.name)}: ${x.choice?'نعم':'لا'}`).join(' • '):'';
  return`<div class="pc"><div class="tags"><span class="badge">#${i+1}</span>${c.match_label?`<span class="badge" dir="ltr">${E(c.match_label)}</span>`:''}${c.team_code?`<span class="badge">${E(c.team_code)}</span>`:''}${tag?`<span class="badge ${changed?'wait':'done'}">${tag}</span>`:''}</div>
- ${c.image?`<img src="${E(c.image)}" alt="${E(c.question)}"><div class="pn">${E(c.question)}</div>`:`<div class="pq">${E(c.question)}</div>`}
+ ${c.image?`<img src="${E(c.image)}" alt="${E(c.question||'كارت '+(i+1))}">${c.question?`<div class="pn">${E(c.question)}</div>`:''}`:`<div class="pq">${E(c.question||'كارت '+(i+1))}</div>`}
  <div class="yn">${btn(true,'نعم')}${btn(false,'لا')}</div>
  ${can&&my!=null?`<button class="w o" data-a="unpick" data-v="${c.id}">✖ إلغاء توقعي</button>`:''}
  ${c.answer!=null?`<div class="okm">الإجابة: ${c.answer?'نعم':'لا'}${saved(c.id)!=null?(saved(c.id)===c.answer?' • كسبت +'+ptsOf(c,c.answer):' • غلط'):''}</div>`:''}
  ${others?`<div class="mu">${others}</div>`:''}
- ${D.admin?`<div class="adm">${open?'<div class="mu">الإجابة الصح تتحدد بعد الديدلاين</div>':`<span class="mu">الإجابة الصح:</span><button class="${a===true?'':'o'}" data-a="ans" data-v="${c.id}" data-c="1">نعم</button><button class="${a===false?'':'o'}" data-a="ans" data-v="${c.id}" data-c="0">لا</button><button class="o" data-a="ansClear" data-v="${c.id}">مسح الإجابة</button>`}<button class="o" data-a="editCard" data-v="${c.id}">✏️ تعديل</button><button class="o" data-a="delCard" data-v="${c.id}">🗑️ حذف</button></div>`:''}</div>`;
+ ${D.admin?`<div class="adm"><span class="mu">الإجابة الصح:</span><button class="${a===true?'':'o'}" data-a="ans" data-v="${c.id}" data-c="1">نعم</button><button class="${a===false?'':'o'}" data-a="ans" data-v="${c.id}" data-c="0">لا</button><button class="o" data-a="ansClear" data-v="${c.id}">مسح الإجابة</button><button class="o" data-a="editCard" data-v="${c.id}">✏️ تعديل</button><button class="o" data-a="delCard" data-v="${c.id}">🗑️ حذف</button></div>`:''}</div>`;
 }
 function predRanking(){
  const rows=D.teams.map(t=>{
@@ -403,7 +403,7 @@ function predRanking(){
 function cardForm(g){
  const c=P.edit&&D.cards.find(x=>x.id==P.edit);
  return`<div class="card" id="cf"><h3>${c?'✏️ تعديل كارت':'➕ إضافة كارت'} • الجولة ${c?c.gw:g}</h3>
- <input id="cq" placeholder="السؤال" value="${E(c?.question)}">
+ <input id="cq" placeholder="السؤال (اختياري)" value="${E(c?.question)}">
  <input id="cy" inputmode="numeric" placeholder="نقط نعم" value="${E(c?.yes_points)}">
  <input id="cn" inputmode="numeric" placeholder="نقط لا" value="${E(c?.no_points)}">
  <input id="ct" dir="ltr" placeholder="كود الفريق (اختياري) LIV" value="${E(c?.team_code)}">
@@ -412,7 +412,7 @@ function cardForm(g){
  <button class="w" data-a="saveCard">حفظ الكارت</button>${c?'<button class="w o" data-a="cancelEdit">إلغاء التعديل</button>':''}</div>`;
 }
 function bulkForm(g){
- return`<div class="card"><h3>➕ إضافة كروت جولة (للأدمن)</h3><p class="mu">كارت في كل سطر، وافصل بـ | أو ; بالترتيب: السؤال | نقط نعم | نقط لا | كود الفريق (اختياري) | الماتش (اختياري). الصورة تضيفها من "تعديل".</p>
+ return`<div class="card"><h3>➕ إضافة كروت جولة (للأدمن)</h3><p class="mu">كارت في كل سطر، وافصل بـ | أو ; بالترتيب: السؤال (ممكن تسيبه فاضي) | نقط نعم | نقط لا | كود الفريق (اختياري) | الماتش (اختياري). الصورة تضيفها من "تعديل".</p>
  <input id="bg" inputmode="numeric" value="${g}" placeholder="رقم الجولة">
  <textarea id="bt" placeholder="ليفربول يفوز على تشيلسي؟ | 9 | 5 | LIV | CHE × LIV"></textarea>
  <button class="w" data-a="bulk">حفظ الكروت</button></div>`;
@@ -429,7 +429,7 @@ function predTab(){
  ${D.me?`<p class="mu">جاوبت ${count} من 5 • نقطك في الجولة: <b>${predScore(D.me,g).pts}</b></p>`:''}
  ${D.admin?'<button class="w o" data-a="newCard">➕ إضافة كارت لهذه الجولة</button>':''}</div>
  ${cs.length?`<div class="pg">${cs.map(predCard).join('')}</div>`:'<div class="card t mu">لسه مفيش كروت للجولة دي ⏳</div>'}
- ${D.admin?`<div class="card"><h3>💾 نتائج الجولة ${g}</h3><p class="mu">${dirty?'في إجابات اتغيرت ومش محفوظة، راجعها وبعدين احفظ.':'حدد الإجابة الصح في الكروت وبعدين احفظ.'}</p><button class="w" data-a="saveAns">💾 حفظ نتائج التوقعات</button><button class="w o" data-a="undoAns">↩️ تراجع عن التغييرات</button></div>`:''}
+ ${D.admin?`<div class="card"><h3>💾 نتائج الجولة ${g}</h3><p class="mu">${dirty?'في إجابات اتغيرت ومش محفوظة، راجعها وبعدين احفظ.':'حدد الإجابة الصح في الكروت وبعدين احفظ.'}</p><button class="w" data-a="saveAns">💾 حفظ نتائج التوقعات</button><button class="w o" data-a="undoAns">↩️ تراجع عن التغييرات</button><button class="w o" data-a="resetAns">🗑️ إلغاء نتائج الجولة</button></div>`:''}
  ${predRanking()}
  ${D.admin?cardForm(g)+bulkForm(g):''}
  ${D.me&&open?'<button class="w" data-a="savePred">💾 حفظ توقعاتي</button><button class="w o" data-a="clearPred">🗑️ إلغاء جميع توقعاتي</button>':''}`;
@@ -484,9 +484,16 @@ async function predAction(a,v,b){
  if(a=='ans'){P.ans[id]=yes;return redraw()}
  if(a=='ansClear'){P.ans[id]=null;return redraw()}
  if(a=='undoAns'){cardsOf(g).forEach(c=>delete P.ans[c.id]);return redraw()}
+ if(a=='resetAns'){
+  if(!confirm('تلغي كل النتائج المحفوظة للجولة '+g+'؟ نقط الجولة دي هتتشال من الترتيب.'))return;
+  if(cardsOf(g).some(c=>c.answer!=null)&&!await upd(sb.from('pred_cards').update({answer:null}).eq('gw',g)))return;
+  cardsOf(g).forEach(c=>delete P.ans[c.id]);
+  return refreshPreds();
+ }
  if(a=='saveAns'){
   const list=cardsOf(g).filter(c=>c.id in P.ans);
   if(!list.length)return alert('مفيش تغييرات');
+  if(!passed(g)&&list.some(c=>P.ans[c.id]!=null)&&!confirm('الديدلاين لسه معداش. لو حفظت الإجابة هتظهر للاعيبة ومش هيقدروا يعدلوا توقعهم على الكارت. تحفظ؟'))return;
   b.disabled=true;
   for(const c of list){
    if(!await upd(sb.from('pred_cards').update({answer:P.ans[c.id]}).eq('id',c.id)))break;
@@ -505,7 +512,7 @@ async function predAction(a,v,b){
  const num=s=>/^\d+$/.test(String(s).trim())?Number(s):null;
  if(a=='saveCard'){
   const row={question:$('#cq').value.trim(),yes_points:num($('#cy').value),no_points:num($('#cn').value),team_code:$('#ct').value.trim()||null,match_label:$('#cm').value.trim()||null};
-  if(!row.question||row.yes_points==null||row.no_points==null)return alert('اكتب السؤال ونقط نعم ونقط لا (أرقام إنجليزي)');
+  if(row.yes_points==null||row.no_points==null)return alert('اكتب نقط نعم ونقط لا (أرقام إنجليزي)');
   b.disabled=true;
   try{if($('#ci').files[0])row.image=await shrink($('#ci').files[0])}catch(e){b.disabled=false;return alert(e.message)}
   const ok=await upd(P.edit?sb.from('pred_cards').update(row).eq('id',P.edit):sb.from('pred_cards').insert({...row,gw:g}));
@@ -516,7 +523,7 @@ async function predAction(a,v,b){
   const gw=num($('#bg').value),lines=$('#bt').value.split('\n').map(x=>x.trim()).filter(Boolean);
   if(!GWS.includes(gw))return alert('رقم الجولة من 15 لـ 20');
   const rows=lines.map(l=>{const [q,y,n,t,m]=l.split(/[|;]/).map(x=>x.trim());return{gw,question:q,yes_points:num(y),no_points:num(n),team_code:t||null,match_label:m||null}});
-  const bad=rows.findIndex(r=>!r.question||r.yes_points==null||r.no_points==null);
+  const bad=rows.findIndex(r=>r.yes_points==null||r.no_points==null);
   if(!rows.length||bad>=0)return alert(rows.length?'راجع السطر رقم '+(bad+1):'اكتب كارت واحد على الأقل');
   b.disabled=true;
   if(!await upd(sb.from('pred_cards').insert(rows))){b.disabled=false;return}
@@ -703,7 +710,7 @@ document.addEventListener('click',async ev=>{
  if(a=='tab'){V.tab=v;return render()}
  if(a=='gw'){V.gw=+v;return render()}
  if(a=='allGroups'||a=='allQf'||a=='allKo'){V[a]=!V[a];return render()}
- if(['pgw','pick','unpick','savePred','clearPred','ans','ansClear','undoAns','saveAns','newCard','editCard','cancelEdit','delCard','saveCard','bulk'].includes(a))return predAction(a,v,b);
+ if(['pgw','pick','unpick','savePred','clearPred','ans','ansClear','undoAns','saveAns','resetAns','newCard','editCard','cancelEdit','delCard','saveCard','bulk'].includes(a))return predAction(a,v,b);
  if(a=='lineup')return lineup(+v,+b.dataset.g);
  if(a=='close')return $('#md').style.display='none';
  if(a=='cap'){
