@@ -283,7 +283,9 @@ function gwPoints(t,g){
 }
 function gwRank(t,g){
  const mine=gwPoints(t,g);
- const vals=D.teams.map(x=>gwPoints(x.id,g)).filter(v=>v!=null).sort((a,b)=>b-a);
+ const grp=g<=17?team(t)?.group_name:null;
+ const pool=grp?D.teams.filter(x=>x.group_name==grp):D.teams;
+ const vals=pool.map(x=>gwPoints(x.id,g)).filter(v=>v!=null).sort((a,b)=>b-a);
  if(mine==null||vals.length<2)return null;
  return vals.indexOf(mine)+1;
 }
