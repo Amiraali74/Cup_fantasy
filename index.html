@@ -237,7 +237,7 @@ function status(g){
 async function playerPoints(p,g){
  const picks=await fpl(`/entry/${p.fpl_id}/event/${g}/picks/`);
  const h=picks.entry_history;
- let raw=h.points+(h.event_transfers_cost||0);
+ let raw=h.points;
  if(!event(g)?.data_checked){
   const live=await fpl(`/event/${g}/live/`),m={};
   live.elements.forEach(x=>m[x.id]=x.stats.total_points);
