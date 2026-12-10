@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#101A17">
 <title>كأس الأصحاب</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="كأس الأصحاب">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.js"></script>
 <style>
 :root{--bg:#101A17;--p:#00D68F;--s:#B5F36D;--card:#1B2924;--tx:#FFFFFF;--mu:#93ADA2;--bd:#2A3A34;--bad:#FF6B7A;--ok:#3DDC97;--gold:#B5F36D}
@@ -78,6 +82,7 @@ textarea{width:100%;min-height:130px;padding:12px;font-size:16px;border-radius:1
 </head>
 <body>
 <div class="hero"><h1 id="title"></h1><p>16 تيم • 4 مجموعات • من الجولة 15 للجولة 20</p></div>
+<button id="inst" class="w o" hidden>📲 ثبّت التطبيق على موبايلك</button>
 <div id="app" class="t mu">جاري التحميل…</div>
 <div id="md"><div id="mb"></div></div>
 
@@ -758,6 +763,22 @@ setInterval(()=>{
  if(!D?.b||document.hidden||busy||V.tab=='admin'||V.tab=='team'||V.tab=='pred'||$('#md').style.display=='flex')return;
  if(app.querySelector('.nav')&&status(curGw())[1]=='live')reload();
 },300000);
+
+/* ---------- PWA: تثبيت التطبيق ---------- */
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+let installEvent=null;
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+$('#inst').hidden=standalone;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;$('#inst').hidden=false});
+addEventListener('appinstalled',()=>{installEvent=null;$('#inst').hidden=true});
+$('#inst').onclick=async()=>{
+ if(installEvent){const e=installEvent;installEvent=null;e.prompt();return}
+ const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1);
+ $('#mb').innerHTML=`<h3>📲 تثبيت التطبيق</h3>${ios
+  ?'<p>1. افتح الموقع في <b>Safari</b></p><p>2. دوس زرار <b>المشاركة</b></p><p>3. اختار <b>إضافة إلى الشاشة الرئيسية</b></p>'
+  :'<p>1. افتح الموقع في <b>Chrome</b> (مش من جوه واتساب أو ماسنجر)</p><p>2. دوس على <b>⋮</b> فوق</p><p>3. اختار <b>تثبيت التطبيق</b> أو <b>إضافة إلى الشاشة الرئيسية</b></p>'}<button class="w o" data-a="close">إغلاق</button>`;
+ $('#md').style.display='flex';
+};
 
 boot();
 </script>
