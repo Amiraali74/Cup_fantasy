@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -102,7 +103,7 @@ const show=h=>{app.className='';app.innerHTML=h};
 $('#title').textContent=TITLE;
 
 let D=null,uid=null,email='',busy=false;
-const V={tab:'groups',allGroups:false,allQf:false,allKo:false,gw:null};
+const V={tab:'groups',allGroups:false,allQf:false,allKo:false,gw:null,view:''};
 
 /* ---------- FPL (نفس دالة fpl بتاعة الموقع القديم) ---------- */
 let cache={};
@@ -544,10 +545,17 @@ function groupsTab(){
  const myG=team(D.my)?.group_name;
  const chips=`<div class="chips">${[15,16,17].map(x=>`<button class="${x==g?'':'o'}" data-a="gw" data-v="${x}">جولة ${x-14}</button>`).join('')}</div>`;
  const list=D.matches.filter(m=>m.gw==g&&m.group_name);
- const top=myG?chips+list.filter(isMine).map(matchCard).join('')+table(myG):chips;
- const all=V.allGroups||!myG;
- return top+(myG?`<button class="w o" data-a="allGroups">${all?'إخفاء باقي المجموعات':'👀 متابعة جميع مجموعات البطولة'}</button>`:'')
-  +(all?['A','B','C','D'].map(x=>`<h2>المجموعة ${x}</h2>${list.filter(m=>m.group_name==x&&!(myG&&isMine(m))).map(matchCard).join('')}${x==myG?'':table(x)}`).join(''):'');
+ const view=V.view||'';
+ const shown=view=='allMatches'?[]:(myG?list.filter(isMine):list);
+ const btns=`<div class="card"><h3>عرض</h3>
+  <button class="w ${view=='myTable'?'':'o'}" data-a="view" data-v="myTable">📊 مشاهدة ترتيب مجموعتك</button>
+  <button class="w ${view=='allMatches'?'':'o'}" data-a="view" data-v="allMatches">⚽ مشاهدة جميع المباريات</button>
+  <button class="w ${view=='allTables'?'':'o'}" data-a="view" data-v="allTables">🏆 مشاهدة ترتيب جميع المجموعات</button></div>`;
+ let extra='';
+ if(view=='myTable'&&myG)extra=table(myG);
+ else if(view=='allMatches')extra=['A','B','C','D'].map(x=>`<h2>المجموعة ${x}</h2>${list.filter(m=>m.group_name==x).map(matchCard).join('')}`).join('');
+ else if(view=='allTables')extra=['A','B','C','D'].map(x=>table(x)).join('');
+ return chips+shown.map(matchCard).join('')+btns+extra;
 }
 function outNote(gws){
  if(!D.my)return'';
@@ -715,6 +723,7 @@ document.addEventListener('click',async ev=>{
  if(a=='copy')return navigator.clipboard.writeText(v).then(()=>b.textContent='اتنسخ ✅').catch(()=>alert(v));
  if(a=='tab'){V.tab=v;return render()}
  if(a=='gw'){V.gw=+v;return render()}
+ if(a=='view'){V.view=(V.view==v?'':v);return render()}
  if(a=='allGroups'||a=='allQf'||a=='allKo'){V[a]=!V[a];return render()}
  if(['pgw','pick','unpick','savePred','clearPred','ans','ansClear','undoAns','saveAns','resetAns','newCard','editCard','cancelEdit','delCard','saveCard','bulk'].includes(a))return predAction(a,v,b);
  if(a=='lineup')return lineup(+v,+b.dataset.g);
